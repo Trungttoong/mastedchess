@@ -22,45 +22,148 @@
     return (p === p.toUpperCase() ? 'w' : 'b') + p.toUpperCase();
   }
 
-  // ===== Synthesized Web Audio Sound Effects =====
+  // ===== Realistic Wooden Chessboard Acoustic Engine ("cọc cọc cọc") =====
   const Sound = (() => {
     let ctx = null;
+    let noiseBuffer = null;
     let enabled = true;
+
     function getCtx() {
       if (!ctx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (AudioCtx) ctx = new AudioCtx();
       }
+      if (ctx && ctx.state === 'suspended') ctx.resume();
       return ctx;
     }
-    function tone(freq, duration, type = 'sine', gainVal = 0.12) {
+
+    function getNoiseBuffer(c) {
+      if (!noiseBuffer) {
+        const length = Math.floor(c.sampleRate * 0.06);
+        noiseBuffer = c.createBuffer(1, length, c.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < length; i++) {
+          // Fast exponential decay white noise for sharp hardwood tap
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (c.sampleRate * 0.008));
+        }
+      }
+      return noiseBuffer;
+    }
+
+    // Core wooden knock ("cọc"): resonant wood-click noise + hollow walnut body thud
+    function woodKnock({ delay = 0, volume = 0.55, pitch = 1.0, crisp = 1.0 } = {}) {
       if (!enabled) return;
       const c = getCtx();
       if (!c) return;
-      if (c.state === 'suspended') c.resume();
+      const t = c.currentTime + delay;
+
+      // Layer 1: Crisp hardwood click (bandpass filtered noise burst)
+      const noise = c.createBufferSource();
+      noise.buffer = getNoiseBuffer(c);
+      const bp = c.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime((1050 + Math.random() * 180) * pitch, t);
+      bp.Q.setValueAtTime(2.8, t);
+
+      const nGain = c.createGain();
+      nGain.gain.setValueAtTime(volume * 0.85 * crisp, t);
+      nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.032);
+
+      noise.connect(bp);
+      bp.connect(nGain);
+      nGain.connect(c.destination);
+      noise.start(t);
+      noise.stop(t + 0.04);
+
+      // Layer 2: Hollow wooden board body resonance ("cọc")
+      const body = c.createOscillator();
+      body.type = 'triangle';
+      const startFreq = (285 + Math.random() * 25) * pitch;
+      body.frequency.setValueAtTime(startFreq, t);
+      body.frequency.exponentialRampToValueAtTime(98 * pitch, t + 0.045);
+
+      const bGain = c.createGain();
+      bGain.gain.setValueAtTime(volume * 0.65, t);
+      bGain.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+
+      body.connect(bGain);
+      bGain.connect(c.destination);
+      body.start(t);
+      body.stop(t + 0.06);
+    }
+
+    // Warm marimba/woodblock note for success feedback
+    function woodNote(freq, delay = 0, gainVal = 0.14) {
+      if (!enabled) return;
+      const c = getCtx();
+      if (!c) return;
+      const t = c.currentTime + delay;
       const osc = c.createOscillator();
       const gain = c.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, c.currentTime);
-      gain.gain.setValueAtTime(gainVal, c.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + duration);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(gainVal, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
       osc.connect(gain);
       gain.connect(c.destination);
-      osc.start();
-      osc.stop(c.currentTime + duration);
+      osc.start(t);
+      osc.stop(t + 0.17);
     }
+
     return {
       get enabled() { return enabled; },
       toggle() { enabled = !enabled; return enabled; },
-      move() { tone(240, 0.07, 'triangle', 0.14); },
-      capture() { tone(160, 0.11, 'sawtooth', 0.11); },
-      check() { tone(520, 0.12, 'square', 0.08); },
-      success() {
-        tone(523, 0.11, 'sine', 0.12);
-        setTimeout(() => tone(659, 0.11, 'sine', 0.12), 90);
-        setTimeout(() => tone(784, 0.18, 'sine', 0.14), 180);
+
+      // Synced walking wooden footsteps ("cọc... cọc... cọc...")
+      walkSteps(sqDist, durationMs, isKnight) {
+        if (!enabled) return;
+        if (isKnight) {
+          // Light lift-off tap + firm landing wood knock
+          woodKnock({ delay: 0.03, volume: 0.25, pitch: 1.25, crisp: 0.8 });
+          woodKnock({ delay: (durationMs / 1000) * 0.82, volume: 0.65, pitch: 0.96, crisp: 1.1 });
+          return;
+        }
+        const numSteps = Math.min(5, Math.max(2, sqDist));
+        const totalSec = durationMs / 1000;
+        for (let i = 0; i < numSteps; i++) {
+          const frac = (i + 0.4) / numSteps;
+          const isFinal = i === numSteps - 1;
+          woodKnock({
+            delay: totalSec * frac * 0.9,
+            volume: isFinal ? 0.62 : 0.28 + (i % 2) * 0.06,
+            pitch: isFinal ? 0.95 : (1.12 + (i % 2 === 0 ? 0.06 : -0.05)),
+            crisp: isFinal ? 1.15 : 0.85
+          });
+        }
       },
-      error() { tone(140, 0.18, 'sawtooth', 0.1); }
+
+      move() {
+        woodKnock({ volume: 0.58, pitch: 1.0, crisp: 1.0 });
+      },
+
+      capture() {
+        // Double wooden clack: piece knocks piece ("cách-cọc!")
+        woodKnock({ delay: 0, volume: 0.48, pitch: 1.32, crisp: 1.25 });
+        woodKnock({ delay: 0.055, volume: 0.72, pitch: 0.88, crisp: 1.15 });
+      },
+
+      check() {
+        woodKnock({ delay: 0, volume: 0.68, pitch: 1.08, crisp: 1.2 });
+        woodKnock({ delay: 0.07, volume: 0.45, pitch: 1.45, crisp: 1.1 });
+      },
+
+      success() {
+        woodKnock({ delay: 0, volume: 0.52, pitch: 1.0 });
+        woodNote(523.25, 0.05, 0.13);
+        woodNote(659.25, 0.13, 0.13);
+        woodNote(783.99, 0.21, 0.15);
+      },
+
+      error() {
+        // Dull low wooden thud ("bụp")
+        woodKnock({ delay: 0, volume: 0.55, pitch: 0.62, crisp: 0.45 });
+        woodKnock({ delay: 0.09, volume: 0.42, pitch: 0.52, crisp: 0.35 });
+      }
     };
   })();
 
@@ -316,6 +419,9 @@
 
     const duration = isKnight ? 360 : Math.min(700, Math.max(320, sqDist * 145));
     const animClass = isKnight ? 'hopping' : 'walking';
+
+    // Sync wooden footstep knocks ("cọc cọc cọc") with piece movement
+    Sound.walkSteps(sqDist, duration, isKnight);
 
     pieceEl.classList.add('sliding', animClass);
     pieceEl.style.transition = 'none';
