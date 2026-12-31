@@ -153,10 +153,8 @@
       },
 
       success() {
-        woodKnock({ delay: 0, volume: 0.52, pitch: 1.0 });
-        woodNote(523.25, 0.05, 0.13);
-        woodNote(659.25, 0.13, 0.13);
-        woodNote(783.99, 0.21, 0.15);
+        // Pure crisp wooden placement knock (no chime)
+        woodKnock({ delay: 0, volume: 0.62, pitch: 1.0, crisp: 1.1 });
       },
 
       error() {
