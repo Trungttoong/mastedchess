@@ -1948,8 +1948,9 @@
     });
   });
 
-  // ===== Lesson Read-Aloud (Vietnamese Web Speech TTS) =====
+  // ===== Lesson Read-Aloud (Microsoft Neural MP3 Audio + Fallback TTS) =====
   let lessonSpeaking = false;
+  let lessonAudio = null;
 
   function updateLessonSpeakBtn() {
     const btn = $('btnLessonSpeak');
@@ -1960,6 +1961,13 @@
   }
 
   function stopLessonSpeech() {
+    if (lessonAudio) {
+      try {
+        lessonAudio.pause();
+        lessonAudio.currentTime = 0;
+      } catch (_) {}
+      lessonAudio = null;
+    }
     if (lessonSpeaking && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
@@ -1967,11 +1975,34 @@
     updateLessonSpeakBtn();
   }
 
-  function speakCurrentLesson() {
+  function speakLessonFallbackTTS(lesson) {
     if (!('speechSynthesis' in window)) {
-      alert('Trình duyệt của bạn không hỗ trợ đọc giọng nói.');
+      lessonSpeaking = false;
+      updateLessonSpeakBtn();
       return;
     }
+    const parts = [
+      lesson.title.replace(/^\d+\.\s*/, 'Bài ' + (state.lessonIdx + 1) + ': '),
+      lesson.summary
+    ];
+    if (lesson.mistake1500) parts.push('Lỗi đánh cảm tính hay gặp ở 1500: ' + lesson.mistake1500);
+    if (lesson.theory && lesson.theory.length) parts.push('Phân tích cốt lõi: ' + lesson.theory.join('. '));
+    if (lesson.checklist) parts.push('Quy trình áp dụng thực chiến: ' + lesson.checklist);
+    if (lesson.task) parts.push(lesson.task);
+
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(parts.join('. '));
+    utter.lang = 'vi-VN';
+    utter.rate = 0.98;
+    const voices = window.speechSynthesis.getVoices();
+    const viVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith('vi'));
+    if (viVoice) utter.voice = viVoice;
+    utter.onend = () => { lessonSpeaking = false; updateLessonSpeakBtn(); };
+    utter.onerror = () => { lessonSpeaking = false; updateLessonSpeakBtn(); };
+    window.speechSynthesis.speak(utter);
+  }
+
+  function speakCurrentLesson() {
     if (lessonSpeaking) {
       stopLessonSpeech();
       return;
@@ -1980,45 +2011,33 @@
     const lesson = CHESS_DATA.lessons[state.lessonIdx];
     if (!lesson) return;
 
-    const parts = [
-      lesson.title.replace(/^\d+\.\s*/, 'Bài ' + (state.lessonIdx + 1) + ': '),
-      lesson.summary
-    ];
-    if (lesson.mistake1500) {
-      parts.push('Lỗi đánh cảm tính hay gặp ở 1500: ' + lesson.mistake1500);
-    }
-    if (lesson.theory && lesson.theory.length) {
-      parts.push('Phân tích cốt lõi: ' + lesson.theory.join('. '));
-    }
-    if (lesson.checklist) {
-      parts.push('Quy trình áp dụng thực chiến: ' + lesson.checklist);
-    }
-    if (lesson.task) {
-      parts.push(lesson.task);
-    }
-
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(parts.join('. '));
-    utter.lang = 'vi-VN';
-    utter.rate = 0.98;
-
-    const voices = window.speechSynthesis.getVoices();
-    const viVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith('vi'));
-    if (viVoice) utter.voice = viVoice;
-
     lessonSpeaking = true;
     updateLessonSpeakBtn();
 
-    utter.onend = () => {
-      lessonSpeaking = false;
-      updateLessonSpeakBtn();
-    };
-    utter.onerror = () => {
-      lessonSpeaking = false;
-      updateLessonSpeakBtn();
-    };
+    const audio = new Audio(`audio/${lesson.id}.mp3`);
+    lessonAudio = audio;
 
-    window.speechSynthesis.speak(utter);
+    audio.addEventListener('ended', () => {
+      if (lessonAudio === audio) {
+        lessonAudio = null;
+        lessonSpeaking = false;
+        updateLessonSpeakBtn();
+      }
+    });
+
+    audio.addEventListener('error', () => {
+      if (lessonAudio === audio) {
+        lessonAudio = null;
+        speakLessonFallbackTTS(lesson);
+      }
+    });
+
+    audio.play().catch(() => {
+      if (lessonAudio === audio) {
+        lessonAudio = null;
+        speakLessonFallbackTTS(lesson);
+      }
+    });
   }
 
   $('btnLessonSpeak')?.addEventListener('click', speakCurrentLesson);
