@@ -602,13 +602,8 @@ body {
   height: 86%;
   z-index: 3;
   cursor: grab;
-  transition: transform 0.12s ease;
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.26));
   will-change: transform;
-}
-
-.piece:hover {
-  transform: translateY(-1.5px) scale(1.03);
 }
 
 .piece:active {
