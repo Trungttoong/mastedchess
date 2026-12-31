@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Học Viện Cờ Vua — Lộ trình 1500 đến 2500 Elo</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171614'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='20' fill='%23f6f3ec'%3E%E2%99%9E%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Gelasio:wght@600;700&family=Ubuntu+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Editorial Masthead -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 20H5v-2a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v2Z"/>
+            <path d="M9 15c0-3.5 3.5-4.5 3.5-7.5 0-1-.5-1.8-1.5-2.2L9.5 4 8 6.5 5.5 8l1.2 2.2 2.8-.7"/>
+            <path d="M11 5.3c3 .3 5.5 2.7 5.5 6.7 0 1.2-.2 2.2-.5 3"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">Học Viện Cờ Vua</h1>
+          <p class="brand-sub">Lộ trình thực chiến 1500 → 2500 Elo</p>
+        </div>
+      </div>
+
+      <nav class="mode-tabs" role="tablist" aria-label="Chế độ học tập">
+        <button class="tab-btn active" data-mode="lessons" role="tab" aria-selected="true">
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg>
+          <span>Bài giảng</span>
+        </button>
+        <button class="tab-btn" data-mode="video" role="tab" aria-selected="false">
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          <span>Video</span>
+        </button>
+        <button class="tab-btn" data-mode="puzzles" role="tab" aria-selected="false">
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+          <span>Chiến thuật</span>
+        </button>
+        <button class="tab-btn" data-mode="openings" role="tab" aria-selected="false">
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h12"/></svg>
+          <span>Khai cuộc</span>
+        </button>
+        <button class="tab-btn" data-mode="play" role="tab" aria-selected="false">
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/></svg>
+          <span>Đấu AI</span>
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button class="account-pill" id="btnAccount" title="Tài khoản & mã 4 số">
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>
+          <span id="accountLabel">Đăng nhập</span>
+        </button>
+        <div class="progress-pill" id="globalProgress" title="Số bài đã hoàn thành">
+          <span class="progress-label">Hoàn thành</span>
+          <span class="progress-nums"><span id="progressCount">0</span>/<span id="progressTotal">182</span></span>
+        </div>
+        <button class="icon-btn" id="btnDarkMode" title="Chuyển giao diện Sáng / Tối" aria-label="Chuyển giao diện Sáng hoặc Tối">
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+        <button class="icon-btn" id="btnSound" title="Bật hoặc tắt âm thanh" aria-label="Bật hoặc tắt âm thanh">
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        </button>
+        <button class="icon-btn" id="btnTheme" title="Đổi màu bàn cờ" aria-label="Đổi màu bàn cờ">
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- Left: Chessboard Stage -->
+      <section class="board-stage" aria-label="Bàn cờ tương tác">
+        <div class="player-bar top-player">
+          <div class="player-info">
+            <span class="avatar" id="topAvatar" aria-hidden="true">♚</span>
+            <div>
+              <div class="player-name" id="topName">Quân Đen</div>
+              <div class="captured-row" id="topCaptured"></div>
+            </div>
+          </div>
+          <div class="turn-indicator" id="topTurn"></div>
+        </div>
+
+        <div class="board-frame">
+          <div class="eval-bar-wrap hidden" id="evalBarWrap" title="Thanh đánh giá ưu thế">
+            <div class="eval-bar-fill" id="evalBarFill" style="height: 50%;"></div>
+            <span class="eval-score" id="evalScore">0.0</span>
+          </div>
+
+          <div class="board-container theme-wood" id="boardContainer">
+            <div class="chessboard" id="chessboard" aria-label="Bàn cờ vua 8 nhân 8"></div>
+            <svg class="arrow-overlay" id="arrowOverlay" viewBox="0 0 800 800" aria-hidden="true"></svg>
+          </div>
+        </div>
+
+        <div class="player-bar bottom-player">
+          <div class="player-info">
+            <span class="avatar white" id="bottomAvatar" aria-hidden="true">♔</span>
+            <div>
+              <div class="player-name" id="bottomName">Quân Trắng (Bạn)</div>
+              <div class="captured-row" id="bottomCaptured"></div>
+            </div>
+          </div>
+          <div class="turn-indicator" id="bottomTurn"></div>
+        </div>
+
+        <!-- Board Quick Controls -->
+        <div class="board-controls">
+          <button class="ctrl-btn" id="btnFlip" title="Xoay góc nhìn bàn cờ">
+            <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 16V4m0 0L3 8m4-4 4 4M17 8v12m0 0 4-4m-4 4-4-4"/></svg>
+            <span>Xoay bàn</span>
+          </button>
+          <button class="ctrl-btn" id="btnUndo" title="Đi lại nước vừa đi">
+            <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+            <span>Đi lại</span>
+          </button>
+          <button class="ctrl-btn" id="btnHint" title="Gợi ý nước đi">
+            <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2Z"/></svg>
+            <span>Gợi ý</span>
+          </button>
+          <button class="ctrl-btn" id="btnReset" title="Đặt lại thế cờ ban đầu">
+            <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            <span>Đặt lại</span>
+          </button>
+        </div>
+
+        <p class="board-tip">
+          Chuột phải kéo để vẽ mũi tên (tự bẻ chữ L cho Mã) · Nhấn chuột phải đánh dấu ô · Giữ <kbd>Shift</kbd> <kbd>Ctrl</kbd> <kbd>Alt</kbd> đổi màu · Chuột trái để xóa
+        </p>
+      </section>
+
+      <!-- Right: Editorial Learning Sheet -->
+      <aside class="side-panel">
+        <!-- LESSONS PANEL -->
+        <div class="panel-view" id="panel-lessons">
+          <div class="panel-header">
+            <div class="panel-title-row">
+              <h2>Bài giảng lộ trình</h2>
+              <span class="count-tag"><span id="lessonTotalBadge">32</span> bài</span>
+            </div>
+            <p class="panel-desc">Chọn chương theo mốc Elo, đọc phần phân tích và đi nước đúng ngay trên bàn cờ.</p>
+          </div>
+
+          <div class="level-filter wrap" id="lessonFilter" role="group" aria-label="Lọc theo chương">
+            <button class="filter-pill" data-filter="basic">Cơ bản (8)</button>
+            <button class="filter-pill active" data-filter="1500-1800">1500–1800</button>
+            <button class="filter-pill" data-filter="1800-2000">1800–2000</button>
+            <button class="filter-pill" data-filter="2000-2500">2000–2500</button>
+            <button class="filter-pill" data-filter="all">Tất cả</button>
+          </div>
+
+          <div class="item-list" id="lessonList"></div>
+
+          <div class="detail-sheet" id="lessonDetail">
+            <div class="detail-meta">
+              <span class="badge" id="lessonBadge">1500 → 1800</span>
+              <span class="value-tag" id="lessonValue">Chiến lược</span>
+            </div>
+            <h3 id="lessonTitle"></h3>
+            <p class="summary-text" id="lessonSummary"></p>
+
+            <div class="callout mistake-box hidden" id="lessonMistakeBox">
+              <div class="callout-title">Lỗi đánh cảm tính hay gặp ở 1500</div>
+              <p id="lessonMistake"></p>
+            </div>
+
+            <div class="lecture-section">
+              <div class="section-label">Phân tích cốt lõi</div>
+              <ul class="theory-list" id="lessonTheory"></ul>
+            </div>
+
+            <div class="callout checklist-box hidden" id="lessonChecklistBox">
+              <div class="callout-title">Quy trình áp dụng thực chiến</div>
+              <p id="lessonChecklist"></p>
+            </div>
+
+            <div class="callout task-box" id="lessonTaskBox">
+              <div class="callout-title">Thực hành trên bàn cờ</div>
+              <p id="lessonTask"></p>
+            </div>
+
+            <div class="feedback-banner hidden" id="lessonFeedback" role="status"></div>
+
+            <div class="panel-footer-btns">
+              <button class="btn-secondary" id="btnLessonReset">Thử lại</button>
+              <button class="btn-primary" id="btnLessonNext">Bài tiếp theo</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- VIDEO SERIES PANEL -->
+        <div class="panel-view hidden" id="panel-video">
+          <div class="panel-header">
+            <div class="panel-title-row">
+              <h2>Seri bài giảng tự động</h2>
+              <span class="count-tag">1500 → 2500</span>
+            </div>
+            <p class="panel-desc">Phát từng bước kèm mũi tên phân tích, giọng đọc tiếng Việt và điểm dừng thực hành.</p>
+          </div>
+
+          <div class="item-list compact" id="videoEpisodeList"></div>
+
+          <div class="detail-sheet video-player-card">
+            <div class="detail-meta">
+              <span class="badge" id="videoEloTag">1500 → 1750 Elo</span>
+              <span class="value-tag" id="videoDuration">~3 phút</span>
+            </div>
+            <h3 id="videoTitle"></h3>
+            <p class="summary-text" id="videoSummary"></p>
+
+            <div class="video-timeline-wrap">
+              <div class="video-scene-meta">
+                <span id="videoSceneTitle">Cảnh 1</span>
+                <span id="videoSceneCounter">1 / 7</span>
+              </div>
+              <div class="video-timeline" id="videoTimeline"></div>
+            </div>
+
+            <div class="video-subtitle-box" id="videoSubtitleBox">
+              <div class="subtitle-status" id="videoStatusDot">Đang tạm dừng — Bấm Phát để bắt đầu</div>
+              <p id="videoSubtitleText"></p>
+            </div>
+
+            <div class="callout video-quiz-box hidden" id="videoQuizBox">
+              <div class="callout-title">Thử thách trong bài</div>
+              <p id="videoQuizPrompt"></p>
+              <div class="quiz-actions">
+                <button class="btn-secondary" id="btnVideoQuizSkip">Xem đáp án và tiếp tục</button>
+              </div>
+            </div>
+
+            <div class="feedback-banner hidden" id="videoFeedback" role="status"></div>
+
+            <div class="video-controls-bar">
+              <button class="ctrl-btn" id="vidPrev" title="Cảnh trước" aria-label="Cảnh trước">Trước</button>
+              <button class="ctrl-btn primary" id="vidPlayPause">Phát bài giảng</button>
+              <button class="ctrl-btn" id="vidNext" title="Cảnh tiếp" aria-label="Cảnh tiếp">Tiếp</button>
+            </div>
+
+            <div class="video-options-row">
+              <label class="voice-toggle">
+                <input type="checkbox" id="vidVoiceToggle" checked />
+                <span>Giọng đọc tiếng Việt</span>
+              </label>
+              <select id="vidSpeed" aria-label="Tốc độ phát">
+                <option value="0.85">0.85x Chậm</option>
+                <option value="1" selected>1.0x Chuẩn</option>
+                <option value="1.25">1.25x Nhanh</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- PUZZLES PANEL -->
+        <div class="panel-view hidden" id="panel-puzzles">
+          <div class="panel-header">
+            <div class="panel-title-row">
+              <h2>Kho chiến thuật Lichess</h2>
+              <span class="count-tag"><span id="puzzleTotalBadge">150</span> bài</span>
+            </div>
+            <p class="panel-desc">Bài tập thực chiến phân hạng 1500 → 2550 Elo, lọc theo chủ đề và tải thêm trực tuyến.</p>
+          </div>
+
+          <div class="level-filter wrap" id="puzzleBracketFilter" role="group" aria-label="Lọc theo mức Elo">
+            <button class="filter-pill" data-bracket="basic">Cơ bản</button>
+            <button class="filter-pill active" data-bracket="1500-1799">1500–1799</button>
+            <button class="filter-pill" data-bracket="1800-1999">1800–1999</button>
+            <button class="filter-pill" data-bracket="2000-2199">2000–2199</button>
+            <button class="filter-pill" data-bracket="2200-2550">2200–2550</button>
+          </div>
+
+          <div class="puzzle-toolbar">
+            <select id="puzzleThemeFilter" aria-label="Lọc chủ đề chiến thuật">
+              <option value="all">Mọi chủ đề</option>
+              <option value="mate">Chiếu hết (Mate)</option>
+              <option value="endgame">Tàn cuộc (Endgame)</option>
+              <option value="fork">Bắt đôi (Fork)</option>
+              <option value="pin">Ghim & Xiên (Pin/Skewer)</option>
+              <option value="sacrifice">Hy sinh (Sacrifice)</option>
+              <option value="intermezzo">Đòn trung gian / Chiếu mở</option>
+              <option value="quietMove">Nước yên tĩnh / Phòng thủ</option>
+            </select>
+            <button class="ctrl-btn" id="btnPuzzleRandom" title="Chọn ngẫu nhiên một bài">Ngẫu nhiên</button>
+            <button class="ctrl-btn" id="btnFetchMorePuzzles" title="Tải thêm 20 bài từ Lichess">+20 bài mới</button>
+          </div>
+
+          <div class="puzzle-grid scrollable" id="puzzleGrid"></div>
+
+          <div class="detail-sheet">
+            <div class="detail-meta">
+              <span class="badge" id="puzzleDiff">1500–1799</span>
+              <span class="value-tag" id="puzzleTheme">Chiến thuật</span>
+            </div>
+            <h3 id="puzzleTitle"></h3>
+            <p class="summary-text" id="puzzlePrompt">Lượt quân Trắng đi. Tìm nước đi chính xác nhất.</p>
+
+            <div class="feedback-banner hidden" id="puzzleFeedback" role="status"></div>
+            <div class="hint-box hidden" id="puzzleHintBox"></div>
+
+            <div class="panel-footer-btns">
+              <button class="btn-secondary" id="btnPuzzleHint">Xem gợi ý</button>
+              <button class="btn-secondary" id="btnPuzzleSolution">Xem đáp án</button>
+              <button class="btn-primary" id="btnPuzzleNext">Câu tiếp</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- OPENINGS PANEL -->
+        <div class="panel-view hidden" id="panel-openings">
+          <div class="panel-header">
+            <div class="panel-title-row">
+              <h2>Khai cuộc kinh điển</h2>
+              <span class="count-tag">5 hệ thống</span>
+            </div>
+            <p class="panel-desc">Nắm ý đồ từng nước khai cuộc, sau đó bật chế độ tự luyện để ghi nhớ.</p>
+          </div>
+
+          <div class="item-list compact" id="openingList"></div>
+
+          <div class="detail-sheet">
+            <div class="detail-meta">
+              <span class="badge" id="openingLevel">Người mới</span>
+              <span class="value-tag" id="openingSide">Cầm Trắng</span>
+            </div>
+            <h3 id="openingName"></h3>
+            <p class="summary-text" id="openingDesc"></p>
+
+            <div class="opening-mode-bar">
+              <button class="btn-primary full" id="btnOpeningPractice">Tự luyện khai cuộc này</button>
+            </div>
+
+            <div class="step-comment-box" id="openingComment">
+              Bấm <strong>Tiếp</strong> để xem từng nước đi và giải thích chiến lược.
+            </div>
+
+            <div class="opening-moves" id="openingMoves"></div>
+
+            <div class="playback-controls" id="openingPlayback">
+              <button class="ctrl-btn" id="opFirst" aria-label="Về đầu">Đầu</button>
+              <button class="ctrl-btn" id="opPrev">Trước</button>
+              <button class="ctrl-btn primary" id="opNext">Tiếp</button>
+              <button class="ctrl-btn" id="opLast" aria-label="Đến cuối">Cuối</button>
+            </div>
+            <div class="feedback-banner hidden" id="openingFeedback" role="status"></div>
+          </div>
+        </div>
+
+        <!-- PLAY VS AI PANEL -->
+        <div class="panel-view hidden" id="panel-play">
+          <div class="panel-header">
+            <div class="panel-title-row">
+              <h2>Đấu với máy</h2>
+              <span class="count-tag">Huấn luyện viên AI</span>
+            </div>
+            <p class="panel-desc">Thực chiến kèm thanh đánh giá ưu thế, cảnh báo sai lầm và gợi ý nước đi.</p>
+          </div>
+
+          <div class="detail-sheet settings-sheet">
+            <div class="setting-row">
+              <label for="aiDifficulty">Độ khó AI</label>
+              <select id="aiDifficulty">
+                <option value="easy">Tập sự (~600 Elo)</option>
+                <option value="medium" selected>Trung bình (~1100 Elo)</option>
+                <option value="hard">Khá (~1500 Elo)</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <label for="playerSide">Bạn cầm quân</label>
+              <select id="playerSide">
+                <option value="w" selected>Quân Trắng (đi trước)</option>
+                <option value="b">Quân Đen (đi sau)</option>
+              </select>
+            </div>
+            <div class="setting-row toggle-row">
+              <label for="coachToggle">Bật nhận xét Huấn luyện viên</label>
+              <input type="checkbox" id="coachToggle" checked />
+            </div>
+            <button class="btn-primary full" id="btnNewGame">Bắt đầu ván mới</button>
+          </div>
+
+          <div class="detail-sheet coach-sheet" id="coachCard">
+            <div class="coach-header">
+              <span>Nhận xét Huấn luyện viên</span>
+              <span class="eval-badge" id="coachEval">Cân bằng (0.0)</span>
+            </div>
+            <p id="coachMessage">Bắt đầu bằng cách kiểm soát trung tâm (e4 hoặc d4) và phát triển Mã, Tượng sớm.</p>
+          </div>
+
+          <div class="detail-sheet history-sheet">
+            <div class="section-label">Biên bản ván đấu</div>
+            <div class="move-history" id="moveHistory">
+              <span class="empty-history">Chưa có nước đi nào.</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Promotion Modal -->
+  <div class="modal-backdrop hidden" id="promoModal" role="dialog" aria-modal="true" aria-label="Chọn quân phong cấp">
+    <div class="modal-card">
+      <h3>Chọn quân phong cấp</h3>
+      <div class="promo-choices" id="promoChoices"></div>
+    </div>
+  </div>
+
+  <!-- 4-Digit PIN Account Modal -->
+  <div class="modal-backdrop hidden" id="authModal" role="dialog" aria-modal="true" aria-label="Tài khoản mã 4 số">
+    <div class="modal-card auth-modal-card">
+      <div class="auth-modal-head">
+        <h3 id="authModalTitle">Tài khoản bằng mã 4 số</h3>
+        <button class="icon-btn auth-close-btn" id="btnAuthClose" aria-label="Đóng">
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- View 1: Login / Register Tabs -->
+      <div id="authGuestView">
+        <div class="auth-tabs" role="tablist">
+          <button class="auth-tab active" data-auth-tab="login" role="tab" aria-selected="true">Đăng nhập</button>
+          <button class="auth-tab" data-auth-tab="register" role="tab" aria-selected="false">Tạo mã 4 số mới</button>
+        </div>
+
+        <!-- Login Pane -->
+        <div id="authLoginPane">
+          <p class="auth-desc">Nhập đúng mã 4 số bạn đã tạo để vào thẳng tài khoản và tiến độ học của mình.</p>
+          <div class="pin-inputs" id="loginPinInputs" aria-label="Nhập mã 4 số">
+            <input type="text" inputmode="numeric" maxlength="1" class="pin-digit" autocomplete="off" aria-label="Số thứ 1" />
+            <input type="text" inputmode="numeric" maxlength="1" class="pin-digit" autocomplete="off" aria-label="Số thứ 2" />
+            <input type="text" inputmode="numeric" maxlength="1" class="pin-digit" autocomplete="off" aria-label="Số thứ 3" />
+            <input type="text" inputmode="numeric" maxlength="1" class="pin-digit" autocomplete="off" aria-label="Số thứ 4" />
+          </div>
+          <div class="feedback-banner error hidden" id="loginError" role="alert"></div>
+          <button class="btn-primary full" id="btnPinLogin">Vào tài khoản</button>
+        </div>
+
+        <!-- Register Pane -->
+        <div id="authRegisterPane" class="hidden">
+          <p class="auth-desc">Chọn tên và tự đặt 1 mã 4 số dễ nhớ. Lần sau chỉ cần gõ đúng 4 số này để đăng nhập.</p>
+          <div class="auth-field">
+            <label for="regName">Tên hiển thị</label>
+            <input type="text" id="regName" placeholder="Ví dụ: Trung" maxlength="24" />
+          </div>
+          <div class="auth-field">
+            <label for="regElo">Mức Elo hiện tại</label>
+            <select id="regElo">
+              <option value="1000">Dưới 1200 Elo</option>
+              <option value="1500" selected>Khoảng 1500 Elo</option>
+              <option value="1800">Khoảng 1800 Elo</option>
+              <option value="2000">Trên 2000 Elo</option>
+            </select>
+          </div>
+          <div class="auth-field">
+            <div class="auth-field-head">
+              <label>Đặt mã số 4 chữ số</label>
+              <button type="button" class="text-link-btn" id="btnGenPin">Tạo mã ngẫu nhiên</button>
+            </div>
+            <div class="pin-inputs" id="regPinInputs" aria-label="Đặt mã 4 số">
+              <input type="text" inputmode="numeric" maxlength="1" class="pin-digit" autocomplete="off" aria-label="Số thứ 1" />
+              <input type="text" inputmode="numeric" maxlength="1" class="pin-digit" autocomplete="off" aria-label="Số thứ 2" />
+              <input type="text" inputmode="numeric" maxlength="1" class="pin-digit" autocomplete="off" aria-label="Số thứ 3" />
+              <input type="text" inputmode="numeric" maxlength="1" class="pin-digit" autocomplete="off" aria-label="Số thứ 4" />
+            </div>
+          </div>
+          <div class="feedback-banner error hidden" id="regError" role="alert"></div>
+          <button class="btn-primary full" id="btnPinRegister">Tạo tài khoản &amp; đăng nhập</button>
+        </div>
+
+        <button class="text-link-btn auth-skip-btn" id="btnContinueGuest">Tiếp tục không cần tài khoản</button>
+      </div>
+
+      <!-- View 2: Logged-In Profile -->
+      <div id="authProfileView" class="hidden">
+        <div class="profile-summary">
+          <div class="profile-avatar" id="profileInitial">T</div>
+          <div class="profile-info">
+            <div class="profile-name" id="profileName">Kỳ thủ</div>
+            <div class="profile-meta" id="profileMeta">1500 Elo · Đã hoàn thành 0 bài</div>
+          </div>
+        </div>
+
+        <div class="profile-pin-row">
+          <span>Mã đăng nhập 4 số</span>
+          <div class="profile-pin-val">
+            <code id="profilePinText">••••</code>
+            <button type="button" class="text-link-btn" id="btnTogglePinVis">Hiện</button>
+          </div>
+        </div>
+
+        <div class="panel-footer-btns">
+          <button class="btn-secondary" id="btnSwitchAccount">Đổi tài khoản</button>
+          <button class="btn-primary" id="btnLogout">Đăng xuất</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="chess-engine.js"></script>
+  <script src="data.js"></script>
+  <script src="lessons-advanced.js"></script>
+  <script src="video-series.js"></script>
+  <script src="puzzles-bank.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
