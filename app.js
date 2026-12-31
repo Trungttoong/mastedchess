@@ -907,6 +907,7 @@
   }
 
   function loadLesson(idx) {
+    stopLessonSpeech();
     state.lessonIdx = idx;
     state.lessonDone = false;
     state.selectedSq = -1;
@@ -1946,6 +1947,81 @@
       }
     });
   });
+
+  // ===== Lesson Read-Aloud (Vietnamese Web Speech TTS) =====
+  let lessonSpeaking = false;
+
+  function updateLessonSpeakBtn() {
+    const btn = $('btnLessonSpeak');
+    const lbl = $('lessonSpeakLabel');
+    if (!btn || !lbl) return;
+    btn.classList.toggle('speaking', lessonSpeaking);
+    lbl.textContent = lessonSpeaking ? 'Dừng đọc' : 'Nghe bài giảng';
+  }
+
+  function stopLessonSpeech() {
+    if (lessonSpeaking && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    lessonSpeaking = false;
+    updateLessonSpeakBtn();
+  }
+
+  function speakCurrentLesson() {
+    if (!('speechSynthesis' in window)) {
+      alert('Trình duyệt của bạn không hỗ trợ đọc giọng nói.');
+      return;
+    }
+    if (lessonSpeaking) {
+      stopLessonSpeech();
+      return;
+    }
+
+    const lesson = CHESS_DATA.lessons[state.lessonIdx];
+    if (!lesson) return;
+
+    const parts = [
+      lesson.title.replace(/^\d+\.\s*/, 'Bài ' + (state.lessonIdx + 1) + ': '),
+      lesson.summary
+    ];
+    if (lesson.mistake1500) {
+      parts.push('Lỗi đánh cảm tính hay gặp ở 1500: ' + lesson.mistake1500);
+    }
+    if (lesson.theory && lesson.theory.length) {
+      parts.push('Phân tích cốt lõi: ' + lesson.theory.join('. '));
+    }
+    if (lesson.checklist) {
+      parts.push('Quy trình áp dụng thực chiến: ' + lesson.checklist);
+    }
+    if (lesson.task) {
+      parts.push(lesson.task);
+    }
+
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(parts.join('. '));
+    utter.lang = 'vi-VN';
+    utter.rate = 0.98;
+
+    const voices = window.speechSynthesis.getVoices();
+    const viVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith('vi'));
+    if (viVoice) utter.voice = viVoice;
+
+    lessonSpeaking = true;
+    updateLessonSpeakBtn();
+
+    utter.onend = () => {
+      lessonSpeaking = false;
+      updateLessonSpeakBtn();
+    };
+    utter.onerror = () => {
+      lessonSpeaking = false;
+      updateLessonSpeakBtn();
+    };
+
+    window.speechSynthesis.speak(utter);
+  }
+
+  $('btnLessonSpeak')?.addEventListener('click', speakCurrentLesson);
 
   $('btnLessonReset').addEventListener('click', () => loadLesson(state.lessonIdx));
   $('btnLessonNext').addEventListener('click', () => {
