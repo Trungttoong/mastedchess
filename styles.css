@@ -1032,7 +1032,69 @@ body {
   border: 1px solid var(--info-border);
   color: #1e3a8a;
 }
-.task-box .callout-title { color: var(--info); }
+.task-box .callout-title { color: var(--info); margin-bottom: 0; }
+
+.drill-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.drill-counter {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--info);
+}
+
+.drill-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 9px;
+}
+
+.drill-pill {
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--info-border);
+  background: var(--bg-surface);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.drill-pill:hover {
+  background: var(--bg-subtle);
+}
+
+.drill-pill.active {
+  background: var(--info);
+  border-color: var(--info);
+  color: #ffffff;
+}
+
+.drill-pill.solved {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.drill-pill.active.solved {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+[data-theme="dark"] .drill-pill.active,
+[data-theme="dark"] .drill-pill.active.solved {
+  color: #0b1f13;
+}
 
 .lecture-section {
   margin-bottom: 14px;

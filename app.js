@@ -251,7 +251,8 @@
   }
 
   function updateGlobalProgress() {
-    const count = Object.keys(progress.lessons).length + Object.keys(progress.puzzles).length;
+    const lessonCount = Object.keys(progress.lessons).filter(k => !k.includes(':')).length;
+    const count = lessonCount + Object.keys(progress.puzzles).length;
     const total = CHESS_DATA.lessons.length + CHESS_DATA.puzzles.length;
     document.getElementById('progressCount').textContent = String(count);
     const totalEl = document.getElementById('progressTotal');
@@ -285,6 +286,8 @@
     // Mode specifics
     lessonIdx: 8,
     lessonFilter: '1500-1800',
+    lessonDrillIdx: 0,
+    lessonDrillStep: 0,
     lessonDone: false,
 
     puzzleIdx: 10,
@@ -906,18 +909,121 @@
     });
   }
 
-  function loadLesson(idx) {
-    stopLessonSpeech();
-    state.lessonIdx = idx;
+  function getDrillsForLesson(lesson) {
+    const drills = [
+      {
+        label: 'Bài tập 1',
+        fen: lesson.fen,
+        task: lesson.task,
+        goalMoves: lesson.goalMoves,
+        successMsg: lesson.successMsg,
+        isLichess: false
+      }
+    ];
+
+    if (typeof LESSON_EXTRA_DRILLS !== 'undefined' && LESSON_EXTRA_DRILLS[lesson.id]) {
+      LESSON_EXTRA_DRILLS[lesson.id].forEach((d) => {
+        drills.push({
+          label: `Bài tập ${drills.length + 1}`,
+          fen: d.fen,
+          task: d.task,
+          goalMoves: d.goalMoves,
+          successMsg: d.successMsg,
+          isLichess: false
+        });
+      });
+    }
+
+    const TARGET_DRILLS = 4;
+    if (drills.length < TARGET_DRILLS && typeof LICHESS_PUZZLE_BANK !== 'undefined' && Array.isArray(LICHESS_PUZZLE_BANK)) {
+      const wantedThemes = (typeof LESSON_THEME_MAP !== 'undefined' && LESSON_THEME_MAP[lesson.id]) || ['middlegame'];
+      const seed = lesson.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+      const matches = LICHESS_PUZZLE_BANK.filter(p =>
+        (p.themesRaw || []).some(t => wantedThemes.includes(t))
+      );
+      const pool = matches.length >= 2 ? matches : LICHESS_PUZZLE_BANK;
+      const used = new Set();
+      let cursor = seed % pool.length;
+      let guard = 0;
+      while (drills.length < TARGET_DRILLS && guard < pool.length) {
+        const p = pool[cursor % pool.length];
+        if (!used.has(p.id)) {
+          used.add(p.id);
+          const sideText = p.side === 'w' ? 'quân Trắng' : 'quân Đen';
+          const numMoves = Math.ceil(p.solution.length / 2);
+          drills.push({
+            label: `Bài tập ${drills.length + 1}`,
+            fen: p.fen,
+            task: `Thực chiến Lichess (${p.rating} Elo — ${p.theme}): Lượt ${sideText} đi (${numMoves} nước tính). Tìm nước đi mạnh nhất!`,
+            solution: p.solution,
+            setupMove: p.setupMove,
+            side: p.side,
+            successMsg: `Chính xác! ${p.explanation}`,
+            isLichess: true
+          });
+        }
+        cursor += 3;
+        guard++;
+      }
+    }
+    return drills;
+  }
+
+  function renderLessonDrillPills(lesson, drills) {
+    const wrap = $('lessonDrillPills');
+    const counter = $('lessonDrillCounter');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    let solvedCount = 0;
+    drills.forEach((d, idx) => {
+      const key = `${lesson.id}:d${idx}`;
+      const isSolved = !!(progress.lessons[key] || (idx === 0 && progress.lessons[lesson.id]));
+      if (isSolved) solvedCount++;
+      const btn = document.createElement('button');
+      btn.className = 'drill-pill' + (idx === state.lessonDrillIdx ? ' active' : '') + (isSolved ? ' solved' : '');
+      btn.textContent = `Bài ${idx + 1}` + (isSolved ? ' ✓' : '');
+      btn.addEventListener('click', () => loadLessonDrill(idx));
+      wrap.appendChild(btn);
+    });
+    if (counter) counter.textContent = `Bài ${state.lessonDrillIdx + 1}/${drills.length} · Đã giải ${solvedCount}/${drills.length}`;
+  }
+
+  function loadLessonDrill(drillIdx) {
+    const lesson = CHESS_DATA.lessons[state.lessonIdx];
+    const drills = getDrillsForLesson(lesson);
+    state.lessonDrillIdx = Math.max(0, Math.min(drillIdx, drills.length - 1));
+    state.lessonDrillStep = 0;
     state.lessonDone = false;
     state.selectedSq = -1;
     state.legalTargets = [];
-    state.lastMove = null;
     state.hintSquares = null;
-    state.flipped = false;
+
+    const drill = drills[state.lessonDrillIdx];
+    state.game.loadFEN(drill.fen);
+    state.flipped = state.game.turn === 'b';
+
+    if (drill.setupMove && drill.setupMove.length >= 4) {
+      state.lastMove = {
+        from: ChessEngine.sqToIdx(drill.setupMove.slice(0, 2)),
+        to: ChessEngine.sqToIdx(drill.setupMove.slice(2, 4))
+      };
+    } else {
+      state.lastMove = null;
+    }
+
+    $('lessonTask').textContent = drill.task;
+    $('lessonFeedback').classList.add('hidden');
+
+    renderLessonDrillPills(lesson, drills);
+    renderBoard();
+  }
+
+  function loadLesson(idx) {
+    stopLessonSpeech();
+    state.lessonIdx = idx;
+    state.lessonDrillIdx = 0;
 
     const lesson = CHESS_DATA.lessons[idx];
-    state.game.loadFEN(lesson.fen);
 
     $('lessonBadge').textContent = lesson.badge;
     $('lessonValue').textContent = lesson.value;
@@ -942,15 +1048,65 @@
       checkBox.classList.add('hidden');
     }
 
-    $('lessonTask').textContent = lesson.task;
-    $('lessonFeedback').classList.add('hidden');
-
     renderLessonList();
-    renderBoard();
+    loadLessonDrill(0);
   }
 
   function handleLessonMove(fromIdx, toIdx, promoChar, uci) {
     const lesson = CHESS_DATA.lessons[state.lessonIdx];
+    const drills = getDrillsForLesson(lesson);
+    const drill = drills[state.lessonDrillIdx];
+    const fb = $('lessonFeedback');
+    fb.classList.remove('hidden', 'success', 'error', 'info');
+
+    if (drill.isLichess && drill.solution) {
+      const expected = drill.solution[state.lessonDrillStep];
+      if (uci === expected || uci.slice(0, 4) === expected) {
+        const ms = state.game.makeMove(fromIdx, toIdx, promoChar);
+        state.selectedSq = -1;
+        state.legalTargets = [];
+        state.lastMove = { from: fromIdx, to: toIdx };
+        state.hintSquares = null;
+        state.lessonDrillStep++;
+
+        if (state.lessonDrillStep >= drill.solution.length) {
+          Sound.success();
+          state.lessonDone = true;
+          progress.lessons[`${lesson.id}:d${state.lessonDrillIdx}`] = true;
+          progress.lessons[lesson.id] = true;
+          saveProgress();
+          renderLessonList();
+          renderLessonDrillPills(lesson, drills);
+          fb.classList.add('success');
+          fb.textContent = drill.successMsg + (state.lessonDrillIdx < drills.length - 1 ? ' Bấm "Bài ' + (state.lessonDrillIdx + 2) + '" để làm tiếp!' : '');
+          renderBoard();
+        } else {
+          playMoveSound(ms);
+          fb.classList.add('info');
+          fb.textContent = 'Chính xác! Đối phương đang đáp trả, hãy tìm nước tiếp theo...';
+          renderBoard();
+          setTimeout(() => {
+            const oppUci = drill.solution[state.lessonDrillStep];
+            const oppMs = state.game.makeMoveUCI(oppUci);
+            if (oppMs) {
+              state.lastMove = { from: oppMs.move.from, to: oppMs.move.to };
+              state.lessonDrillStep++;
+              playMoveSound(oppMs);
+              renderBoard();
+            }
+          }, 480);
+        }
+      } else {
+        Sound.error();
+        state.selectedSq = -1;
+        state.legalTargets = [];
+        fb.classList.add('error');
+        fb.textContent = 'Chưa phải nước mạnh nhất. Hãy thử lại hoặc bấm "Gợi ý" trên thanh công cụ!';
+        renderBoard();
+      }
+      return;
+    }
+
     const moveState = state.game.makeMove(fromIdx, toIdx, promoChar);
     if (!moveState) return;
 
@@ -959,22 +1115,21 @@
     state.lastMove = { from: fromIdx, to: toIdx };
     state.hintSquares = null;
 
-    const isGoal = lesson.goalMoves.some(g => uci === g || uci.startsWith(g));
-    const fb = $('lessonFeedback');
-    fb.classList.remove('hidden', 'success', 'error', 'info');
-
+    const isGoal = drill.goalMoves.some(g => uci === g || uci.startsWith(g));
     if (isGoal) {
       Sound.success();
       state.lessonDone = true;
+      progress.lessons[`${lesson.id}:d${state.lessonDrillIdx}`] = true;
       progress.lessons[lesson.id] = true;
       saveProgress();
       renderLessonList();
+      renderLessonDrillPills(lesson, drills);
       fb.classList.add('success');
-      fb.textContent = '🎉 ' + lesson.successMsg;
+      fb.textContent = drill.successMsg + (state.lessonDrillIdx < drills.length - 1 ? ' Bấm "Bài ' + (state.lessonDrillIdx + 2) + '" để luyện thêm!' : '');
     } else {
       playMoveSound(moveState);
       fb.classList.add('info');
-      fb.textContent = 'Nước đi hợp lệ! Nhưng chưa đúng mục tiêu nhiệm vụ — bạn có thể bấm "Thử lại bài này" hoặc "💡 Gợi ý".';
+      fb.textContent = 'Nước đi hợp lệ nhưng chưa đúng mục tiêu bài tập. Bấm "Thử lại" hoặc "Gợi ý" nhé.';
     }
     renderBoard();
   }
@@ -1746,9 +1901,13 @@
   function showHint() {
     if (state.mode === 'lessons') {
       const lesson = CHESS_DATA.lessons[state.lessonIdx];
-      const uci = lesson.goalMoves[0];
-      state.hintSquares = { from: ChessEngine.sqToIdx(uci.slice(0, 2)), to: ChessEngine.sqToIdx(uci.slice(2, 4)) };
-      renderBoard();
+      const drills = getDrillsForLesson(lesson);
+      const drill = drills[state.lessonDrillIdx];
+      const uci = drill.isLichess ? drill.solution[state.lessonDrillStep] : drill.goalMoves[0];
+      if (uci) {
+        state.hintSquares = { from: ChessEngine.sqToIdx(uci.slice(0, 2)), to: ChessEngine.sqToIdx(uci.slice(2, 4)) };
+        renderBoard();
+      }
     } else if (state.mode === 'video') {
       const ep = VIDEO_SERIES[state.videoEpIdx];
       const cur = ep && ep.scenes[state.videoSceneIdx];
@@ -2042,7 +2201,7 @@
 
   $('btnLessonSpeak')?.addEventListener('click', speakCurrentLesson);
 
-  $('btnLessonReset').addEventListener('click', () => loadLesson(state.lessonIdx));
+  $('btnLessonReset').addEventListener('click', () => loadLessonDrill(state.lessonDrillIdx));
   $('btnLessonNext').addEventListener('click', () => {
     const indices = getFilteredLessonIndices();
     const pos = indices.indexOf(state.lessonIdx);
