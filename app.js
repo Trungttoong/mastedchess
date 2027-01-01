@@ -281,6 +281,7 @@
     userHighlights: [], // [{ sq, color }]
     drawingArrow: null, // { from, to, color }
     lastAnimSig: null,
+    lastAnimDurationMs: 0,
     skipNextAnim: false,
 
     // Mode specifics
@@ -419,6 +420,7 @@
     const isKnight = pieceChar.toLowerCase() === 'n';
 
     const duration = isKnight ? 360 : Math.min(700, Math.max(320, sqDist * 145));
+    state.lastAnimDurationMs = duration;
     const animClass = isKnight ? 'hopping' : 'walking';
 
     // Sync wooden footstep knocks ("cọc cọc cọc") with piece movement
@@ -465,6 +467,7 @@
 
     if (state.skipNextAnim) {
       state.skipNextAnim = false;
+      state.lastAnimDurationMs = 0;
       return;
     }
 
@@ -878,9 +881,15 @@
   }
 
   function playMoveSound(moveState) {
+    // When click-to-move animates, Sound.walkSteps() already plays crisp wooden knocks;
+    // only play extra capture/check cues, or instant move knock on drag-and-drop.
     if (state.game.inCheck(state.game.turn)) Sound.check();
     else if (moveState && moveState.capturedPiece) Sound.capture();
-    else Sound.move();
+    else if (state.skipNextAnim) Sound.move();
+  }
+
+  function getOpponentReplyDelay() {
+    return Math.max(400, (state.lastAnimDurationMs || 0) + 380);
   }
 
   // ===== MODE 1: LESSONS =====
@@ -1094,7 +1103,7 @@
               playMoveSound(oppMs);
               renderBoard();
             }
-          }, 480);
+          }, getOpponentReplyDelay());
         }
       } else {
         Sound.error();
@@ -1569,7 +1578,7 @@
             playMoveSound(oppMs);
             renderBoard();
           }
-        }, 450);
+        }, getOpponentReplyDelay());
       }
     } else {
       Sound.error();
@@ -1729,7 +1738,7 @@
             fb.classList.add('success');
             fb.textContent = '🎉 Xuất sắc! Bạn đã hoàn thành bài luyện khai cuộc ' + op.name + '!';
           }
-        }, 420);
+        }, getOpponentReplyDelay());
       }
     } else {
       Sound.error();
@@ -2002,18 +2011,31 @@
     const cfg = mapEloToStockfish(state.aiElo);
     const fenNow = state.game.toFEN();
     const turnNow = state.game.turn;
+    const startedAt = performance.now();
+    // Wait until player's walking sound finishes + ~0.4s clean pause so knocks never overlap
+    const minDelayMs = getOpponentReplyDelay();
+
+    const scheduleApply = (fn) => {
+      const remaining = Math.max(0, minDelayMs - (performance.now() - startedAt));
+      setTimeout(() => {
+        if (state.mode !== 'play' || state.game.toFEN() !== fenNow) {
+          state.aiThinking = false;
+          return;
+        }
+        state.aiThinking = false;
+        fn();
+      }, remaining);
+    };
 
     // For very low Elo (400-800), occasional human-like inaccuracy
     if (cfg.blunderProb > 0 && Math.random() < cfg.blunderProb) {
-      setTimeout(() => {
-        if (state.mode !== 'play' || state.game.toFEN() !== fenNow) { state.aiThinking = false; return; }
+      scheduleApply(() => {
         const fallback = state.game.getBestMove(1, 240);
-        state.aiThinking = false;
         if (!fallback || !fallback.move) { renderBoard(); return; }
         const m = fallback.move;
         const promo = m.promotion ? m.promotion.toLowerCase() : 'q';
         applyAIMoveResult(ChessEngine.idxToSq(m.from) + ChessEngine.idxToSq(m.to) + promo, state.game.evaluate(), null);
-      }, 280);
+      });
       return;
     }
 
@@ -2022,22 +2044,23 @@
         state.aiThinking = false;
         return;
       }
-      state.aiThinking = false;
 
       if (res && res.uci) {
-        applyAIMoveResult(res.uci, res.evalCp, res.evalMate);
+        scheduleApply(() => applyAIMoveResult(res.uci, res.evalCp, res.evalMate));
         return;
       }
 
       // Graceful fallback to local ChessEngine if worker unavailable
-      const fallback = state.game.getBestMove(state.aiElo >= 1800 ? 3 : 2, state.aiElo < 1200 ? 80 : 0);
-      if (fallback && fallback.move) {
-        const m = fallback.move;
-        const promo = m.promotion ? m.promotion.toLowerCase() : 'q';
-        applyAIMoveResult(ChessEngine.idxToSq(m.from) + ChessEngine.idxToSq(m.to) + promo, state.game.evaluate(), null);
-      } else {
-        renderBoard();
-      }
+      scheduleApply(() => {
+        const fallback = state.game.getBestMove(state.aiElo >= 1800 ? 3 : 2, state.aiElo < 1200 ? 80 : 0);
+        if (fallback && fallback.move) {
+          const m = fallback.move;
+          const promo = m.promotion ? m.promotion.toLowerCase() : 'q';
+          applyAIMoveResult(ChessEngine.idxToSq(m.from) + ChessEngine.idxToSq(m.to) + promo, state.game.evaluate(), null);
+        } else {
+          renderBoard();
+        }
+      });
     });
   }
 
