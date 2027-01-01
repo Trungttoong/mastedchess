@@ -365,20 +365,32 @@
         <div class="panel-view hidden" id="panel-play">
           <div class="panel-header">
             <div class="panel-title-row">
-              <h2>Đấu với máy</h2>
-              <span class="count-tag">Huấn luyện viên AI</span>
+              <h2>Đấu với Stockfish</h2>
+              <span class="count-tag" id="sfStatusBadge">Stockfish · ≤3000 Elo</span>
             </div>
-            <p class="panel-desc">Thực chiến kèm thanh đánh giá ưu thế, cảnh báo sai lầm và gợi ý nước đi.</p>
+            <p class="panel-desc">Tùy chỉnh sức mạnh Stockfish từ 400 đến 3000 Elo, kèm thanh đánh giá và Huấn luyện viên.</p>
           </div>
 
           <div class="detail-sheet settings-sheet">
-            <div class="setting-row">
-              <label for="aiDifficulty">Độ khó AI</label>
-              <select id="aiDifficulty">
-                <option value="easy">Tập sự (~600 Elo)</option>
-                <option value="medium" selected>Trung bình (~1100 Elo)</option>
-                <option value="hard">Khá (~1500 Elo)</option>
-              </select>
+            <div class="elo-control-block">
+              <div class="elo-header-row">
+                <label for="aiEloSlider">Sức mạnh Stockfish</label>
+                <div class="elo-input-wrap">
+                  <span class="elo-tier-label" id="aiEloTier">Câu lạc bộ</span>
+                  <input type="number" id="aiEloInput" class="elo-number-input" min="400" max="3000" step="50" value="1500" aria-label="Nhập mức Elo Stockfish từ 400 đến 3000" />
+                  <span class="elo-unit">Elo</span>
+                </div>
+              </div>
+              <input type="range" id="aiEloSlider" class="elo-range" min="400" max="3000" step="50" value="1500" />
+              <div class="elo-presets" id="eloPresets" role="group" aria-label="Chọn nhanh mức Elo">
+                <button type="button" class="elo-preset-btn" data-elo="800">800</button>
+                <button type="button" class="elo-preset-btn" data-elo="1200">1200</button>
+                <button type="button" class="elo-preset-btn active" data-elo="1500">1500</button>
+                <button type="button" class="elo-preset-btn" data-elo="1800">1800</button>
+                <button type="button" class="elo-preset-btn" data-elo="2000">2000</button>
+                <button type="button" class="elo-preset-btn" data-elo="2500">2500</button>
+                <button type="button" class="elo-preset-btn" data-elo="3000">3000</button>
+              </div>
             </div>
             <div class="setting-row">
               <label for="playerSide">Bạn cầm quân</label>

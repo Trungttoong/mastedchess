@@ -311,8 +311,8 @@
     videoVoice: true,
     videoSpeed: 1,
 
-    // Play vs AI
-    aiDifficulty: 'medium',
+    // Play vs AI (Stockfish 400 - 3000 Elo)
+    aiElo: 1500,
     playerSide: 'w',
     coachEnabled: true,
     aiThinking: false,
@@ -713,9 +713,9 @@
     let bottomLabel = bottomColor === 'w' ? 'Quân Trắng' : 'Quân Đen';
 
     if (state.mode === 'play') {
-      const diffNames = { easy: 'AI Tập sự', medium: 'AI Trung bình', hard: 'AI Khá' };
-      topLabel = topColor === state.playerSide ? 'Bạn' : diffNames[state.aiDifficulty];
-      bottomLabel = bottomColor === state.playerSide ? 'Bạn' : diffNames[state.aiDifficulty];
+      const botLabel = `Stockfish ${state.aiElo} Elo`;
+      topLabel = topColor === state.playerSide ? 'Bạn' : botLabel;
+      bottomLabel = bottomColor === state.playerSide ? 'Bạn' : botLabel;
     } else if (state.mode === 'lessons' || state.mode === 'puzzles') {
       if (bottomColor === 'w') bottomLabel = 'Quân Trắng (Bạn)';
     }
@@ -1741,9 +1741,192 @@
     }
   }
 
-  // ===== MODE 4: PLAY VS AI + COACH =====
+  // ===== MODE 4: PLAY VS STOCKFISH (400 - 3000 ELO) + COACH =====
+  function getEloTierName(elo) {
+    if (elo < 800) return 'Tập sự';
+    if (elo < 1200) return 'Phong trào';
+    if (elo < 1600) return 'Câu lạc bộ';
+    if (elo < 2000) return 'Chuyên gia';
+    if (elo < 2400) return 'Kiện tướng';
+    if (elo < 2800) return 'IM / GM';
+    return 'Siêu GM';
+  }
+
+  function mapEloToStockfish(elo) {
+    const clamped = Math.max(400, Math.min(3000, elo));
+    // Skill Level 0..20 across 400..3000 Elo
+    const skill = Math.max(0, Math.min(20, Math.round(((clamped - 400) / 2600) * 20)));
+    let depth = 12;
+    let movetime = 700;
+    let blunderProb = 0;
+
+    if (clamped <= 600) { depth = 1; movetime = 100; blunderProb = 0.42; }
+    else if (clamped <= 800) { depth = 2; movetime = 140; blunderProb = 0.22; }
+    else if (clamped <= 1100) { depth = 3; movetime = 200; blunderProb = 0.08; }
+    else if (clamped <= 1400) { depth = 5; movetime = 320; }
+    else if (clamped <= 1700) { depth = 8; movetime = 480; }
+    else if (clamped <= 2000) { depth = 10; movetime = 650; }
+    else if (clamped <= 2350) { depth = 12; movetime = 900; }
+    else if (clamped <= 2700) { depth = 15; movetime = 1250; }
+    else { depth = 18; movetime = 1650; }
+
+    return { skill, depth, movetime, blunderProb };
+  }
+
+  const StockfishEngine = (() => {
+    let worker = null;
+    let ready = false;
+    let failed = false;
+    let currentJob = null;
+    let jobCounter = 0;
+
+    function setStatus(txt) {
+      const el = $('sfStatusBadge');
+      if (el) el.textContent = txt;
+    }
+
+    function ensureWorker() {
+      if (failed) return false;
+      if (worker) return true;
+      try {
+        worker = new Worker('stockfish.js');
+        worker.onmessage = (e) => {
+          const line = String(e.data || '');
+          if (line === 'uciok') {
+            ready = true;
+            setStatus(`Stockfish · ${state.aiElo} Elo`);
+            if (currentJob && currentJob.waitingUci) {
+              dispatchJob(currentJob);
+            }
+            return;
+          }
+          if (!currentJob) return;
+
+          // Parse live centipawn / mate score (relative to side to move)
+          if (line.startsWith('info ') && line.includes(' score ')) {
+            const cpMatch = line.match(/score cp (-?\d+)/);
+            const mateMatch = line.match(/score mate (-?\d+)/);
+            const sign = currentJob.turn === 'w' ? 1 : -1;
+            if (cpMatch) {
+              currentJob.evalCp = parseInt(cpMatch[1], 10) * sign;
+              currentJob.evalMate = null;
+            } else if (mateMatch) {
+              currentJob.evalMate = parseInt(mateMatch[1], 10) * sign;
+              currentJob.evalCp = currentJob.evalMate > 0 ? 10000 : -10000;
+            }
+          }
+
+          if (line.startsWith('bestmove ')) {
+            const uci = line.split(/\s+/)[1];
+            const job = currentJob;
+            currentJob = null;
+            clearTimeout(job.timer);
+            setStatus(`Stockfish · ${state.aiElo} Elo`);
+            job.resolve({
+              uci: uci && uci !== '(none)' ? uci : null,
+              evalCp: job.evalCp,
+              evalMate: job.evalMate
+            });
+          }
+        };
+        worker.onerror = () => {
+          failed = true;
+          worker = null;
+          setStatus('AI nội bộ');
+          if (currentJob) {
+            const job = currentJob;
+            currentJob = null;
+            clearTimeout(job.timer);
+            job.resolve(null);
+          }
+        };
+        setStatus('Đang tải Stockfish...');
+        worker.postMessage('uci');
+        return true;
+      } catch (_) {
+        failed = true;
+        setStatus('AI nội bộ');
+        return false;
+      }
+    }
+
+    function dispatchJob(job) {
+      job.waitingUci = false;
+      worker.postMessage('stop');
+      worker.postMessage(`setoption name Skill Level value ${job.skill}`);
+      worker.postMessage(`position fen ${job.fen}`);
+      worker.postMessage(`go depth ${job.depth} movetime ${job.movetime}`);
+    }
+
+    function stop() {
+      if (currentJob) {
+        clearTimeout(currentJob.timer);
+        const old = currentJob;
+        currentJob = null;
+        old.resolve(null);
+      }
+      if (worker && ready) {
+        try { worker.postMessage('stop'); } catch (_) {}
+      }
+    }
+
+    function search(fen, turn, { skill, depth, movetime }) {
+      return new Promise((resolve) => {
+        if (!ensureWorker()) {
+          resolve(null);
+          return;
+        }
+        stop();
+        const id = ++jobCounter;
+        const job = {
+          id,
+          fen,
+          turn,
+          skill,
+          depth,
+          movetime,
+          evalCp: null,
+          evalMate: null,
+          waitingUci: !ready,
+          resolve,
+          timer: setTimeout(() => {
+            if (currentJob && currentJob.id === id) {
+              if (worker) { try { worker.postMessage('stop'); } catch (_) {} }
+              currentJob = null;
+              resolve(null);
+            }
+          }, movetime + 3500)
+        };
+        currentJob = job;
+        setStatus(`Stockfish đang tính (${state.aiElo} Elo)...`);
+        if (ready) dispatchJob(job);
+      });
+    }
+
+    return { search, stop, ensureWorker };
+  })();
+
+  function syncEloUI(rawVal) {
+    const elo = Math.max(400, Math.min(3000, Math.round((parseInt(rawVal, 10) || 1500) / 50) * 50));
+    state.aiElo = elo;
+    const slider = $('aiEloSlider');
+    const inp = $('aiEloInput');
+    const tier = $('aiEloTier');
+    if (slider) slider.value = String(elo);
+    if (inp) inp.value = String(elo);
+    if (tier) tier.textContent = getEloTierName(elo);
+    document.querySelectorAll('#eloPresets .elo-preset-btn').forEach(btn => {
+      btn.classList.toggle('active', parseInt(btn.dataset.elo, 10) === elo);
+    });
+    const statusBadge = $('sfStatusBadge');
+    if (statusBadge && !state.aiThinking) statusBadge.textContent = `Stockfish · ${elo} Elo`;
+    if (state.mode === 'play') updatePlayerBars();
+  }
+
   function startNewAIGame() {
-    state.aiDifficulty = $('aiDifficulty').value;
+    StockfishEngine.stop();
+    StockfishEngine.ensureWorker();
+    syncEloUI($('aiEloSlider')?.value || state.aiElo);
     state.playerSide = $('playerSide').value;
     state.coachEnabled = $('coachToggle').checked;
     state.flipped = state.playerSide === 'b';
@@ -1758,10 +1941,10 @@
     $('evalBarWrap').classList.remove('hidden');
     $('coachCard').classList.toggle('hidden', !state.coachEnabled);
     $('coachMessage').textContent = state.playerSide === 'w'
-      ? 'Hãy bắt đầu bằng việc kiểm soát trung tâm (e4 hoặc d4) và phát triển Mã, Tượng sớm nhé!'
-      : 'Bạn cầm quân Đen. Đợi AI đi nước đầu tiên rồi phản công trung tâm nhé!';
+      ? `Đang đấu với Stockfish ${state.aiElo} Elo (${getEloTierName(state.aiElo)}). Hãy kiểm soát trung tâm (e4 hoặc d4) và phát triển quân sớm!`
+      : `Bạn cầm quân Đen đấu với Stockfish ${state.aiElo} Elo. Đợi Stockfish đi nước đầu tiên nhé!`;
 
-    updateEvalUI(0);
+    updateEvalUI(0, null);
     renderMoveHistory();
     renderBoard();
 
@@ -1790,23 +1973,22 @@
       return;
     }
 
-    // Coach feedback on player's move
     if (state.coachEnabled) {
       const evalAfter = state.game.evaluate();
       const playerSign = state.playerSide === 'w' ? 1 : -1;
       const delta = (evalAfter - evalBefore) * playerSign;
-      updateEvalUI(evalAfter);
+      updateEvalUI(evalAfter, null);
 
       if (ms.move.castling) {
-        $('coachMessage').textContent = '👍 Nhập thành rất chuẩn! Vua đã an toàn và Xe sẵn sàng tham chiến.';
+        $('coachMessage').textContent = 'Nhập thành rất chuẩn! Vua đã an toàn và Xe sẵn sàng tham chiến.';
       } else if (delta <= -220) {
-        $('coachMessage').textContent = '⚠️ Cẩn thận! Nước vừa rồi có thể làm mất quân hoặc giảm ưu thế. Bạn có thể bấm "↩️ Đi lại" để thử nước khác.';
+        $('coachMessage').textContent = 'Cẩn thận! Nước vừa rồi có thể làm mất quân hoặc giảm ưu thế. Bạn có thể bấm "Đi lại" để thử nước khác.';
       } else if (ms.capturedPiece) {
-        $('coachMessage').textContent = `⚔️ Bạn vừa ăn quân bằng nước ${ms.san}! Hãy kiểm tra xem quân của mình có được bảo vệ không.`;
+        $('coachMessage').textContent = `Bạn vừa ăn quân bằng nước ${ms.san}. Hãy kiểm tra xem quân mình có được bảo vệ chắc chưa.`;
       } else if (state.game.inCheck(state.game.turn)) {
-        $('coachMessage').textContent = `💥 Chiếu Vua bằng ${ms.san}! Ép đối phương vào thế bị động.`;
+        $('coachMessage').textContent = `Chiếu Vua bằng ${ms.san}! Ép đối phương vào thế bị động.`;
       } else {
-        $('coachMessage').textContent = `Nước ${ms.san} ổn định. Tiếp tục phát triển quân và chú ý an toàn cho Vua!`;
+        $('coachMessage').textContent = `Nước ${ms.san} ổn định. Đợi Stockfish ${state.aiElo} Elo đáp trả...`;
       }
     }
 
@@ -1817,39 +1999,66 @@
     state.aiThinking = true;
     updatePlayerBars();
 
-    const config = {
-      easy: { depth: 1, randomness: 180 },
-      medium: { depth: 2, randomness: 45 },
-      hard: { depth: 3, randomness: 0 }
-    }[state.aiDifficulty] || { depth: 2, randomness: 45 };
+    const cfg = mapEloToStockfish(state.aiElo);
+    const fenNow = state.game.toFEN();
+    const turnNow = state.game.turn;
 
-    setTimeout(() => {
-      if (state.mode !== 'play') { state.aiThinking = false; return; }
-      const best = state.game.getBestMove(config.depth, config.randomness);
+    // For very low Elo (400-800), occasional human-like inaccuracy
+    if (cfg.blunderProb > 0 && Math.random() < cfg.blunderProb) {
+      setTimeout(() => {
+        if (state.mode !== 'play' || state.game.toFEN() !== fenNow) { state.aiThinking = false; return; }
+        const fallback = state.game.getBestMove(1, 240);
+        state.aiThinking = false;
+        if (!fallback || !fallback.move) { renderBoard(); return; }
+        const m = fallback.move;
+        const promo = m.promotion ? m.promotion.toLowerCase() : 'q';
+        applyAIMoveResult(ChessEngine.idxToSq(m.from) + ChessEngine.idxToSq(m.to) + promo, state.game.evaluate(), null);
+      }, 280);
+      return;
+    }
+
+    StockfishEngine.search(fenNow, turnNow, cfg).then((res) => {
+      if (state.mode !== 'play' || state.game.toFEN() !== fenNow) {
+        state.aiThinking = false;
+        return;
+      }
       state.aiThinking = false;
 
-      if (!best || !best.move) {
-        renderBoard();
+      if (res && res.uci) {
+        applyAIMoveResult(res.uci, res.evalCp, res.evalMate);
         return;
       }
 
-      const m = best.move;
-      const promo = m.promotion ? m.promotion.toLowerCase() : 'q';
-      const ms = state.game.makeMove(m.from, m.to, promo);
-      state.lastMove = { from: m.from, to: m.to };
-
-      playMoveSound(ms);
-      updateEvalUI(state.game.evaluate());
-      renderMoveHistory();
-      renderBoard();
-
-      const status = state.game.getStatus();
-      if (status.over) {
-        announceGameOver(status);
-      } else if (state.coachEnabled && state.game.inCheck(state.playerSide)) {
-        $('coachMessage').textContent = `🚨 AI vừa chiếu Vua của bạn bằng ${ms.san}! Hãy chạy Vua, chắn chiếu hoặc ăn quân đang chiếu.`;
+      // Graceful fallback to local ChessEngine if worker unavailable
+      const fallback = state.game.getBestMove(state.aiElo >= 1800 ? 3 : 2, state.aiElo < 1200 ? 80 : 0);
+      if (fallback && fallback.move) {
+        const m = fallback.move;
+        const promo = m.promotion ? m.promotion.toLowerCase() : 'q';
+        applyAIMoveResult(ChessEngine.idxToSq(m.from) + ChessEngine.idxToSq(m.to) + promo, state.game.evaluate(), null);
+      } else {
+        renderBoard();
       }
-    }, 320);
+    });
+  }
+
+  function applyAIMoveResult(uci, evalCp, evalMate) {
+    const ms = state.game.makeMoveUCI(uci);
+    if (!ms) {
+      renderBoard();
+      return;
+    }
+    state.lastMove = { from: ms.move.from, to: ms.move.to };
+    playMoveSound(ms);
+    updateEvalUI(typeof evalCp === 'number' ? evalCp : state.game.evaluate(), evalMate);
+    renderMoveHistory();
+    renderBoard();
+
+    const status = state.game.getStatus();
+    if (status.over) {
+      announceGameOver(status);
+    } else if (state.coachEnabled && state.game.inCheck(state.playerSide)) {
+      $('coachMessage').textContent = `Stockfish vừa chiếu Vua của bạn bằng ${ms.san}! Hãy chạy Vua, chắn chiếu hoặc ăn quân đang chiếu.`;
+    }
   }
 
   function announceGameOver(status) {
@@ -1857,15 +2066,25 @@
     if (status.reason === 'checkmate') {
       const won = status.winner === state.playerSide;
       if (won) Sound.success(); else Sound.error();
-      msg = won ? '🏆 CHÚC MỪNG! Bạn đã chiếu hết AI!' : '💀 AI đã chiếu hết bạn! Bấm "Bắt đầu ván mới" để phục thù nhé.';
+      msg = won
+        ? `Chúc mừng! Bạn đã đánh bại Stockfish ${state.aiElo} Elo!`
+        : `Stockfish ${state.aiElo} Elo đã chiếu hết bạn. Bấm "Bắt đầu ván mới" hoặc hạ nhẹ Elo để phục thù nhé.`;
     } else {
-      msg = '🤝 Ván cờ kết thúc với tỉ số HOÀ!';
+      msg = 'Ván cờ kết thúc với tỉ số hoà!';
     }
     $('coachCard').classList.remove('hidden');
     $('coachMessage').textContent = msg;
   }
 
-  function updateEvalUI(cp) {
+  function updateEvalUI(cp, mateIn = null) {
+    if (typeof mateIn === 'number' && mateIn !== 0) {
+      const isWhiteMate = mateIn > 0;
+      $('evalBarFill').style.height = isWhiteMate ? '98%' : '2%';
+      const tag = (isWhiteMate ? 'M' : '-M') + Math.abs(mateIn);
+      $('evalScore').textContent = tag;
+      $('coachEval').textContent = isWhiteMate ? `Trắng chiếu hết (${tag})` : `Đen chiếu hết (${tag})`;
+      return;
+    }
     const pawns = (cp / 100).toFixed(1);
     const sign = cp > 0 ? '+' : '';
     const clamped = Math.max(-800, Math.min(800, cp));
@@ -1936,14 +2155,31 @@
       }
     } else if (state.mode === 'play') {
       if (state.aiThinking || state.game.turn !== state.playerSide) return;
-      const best = state.game.getBestMove(2, 0);
-      if (best && best.move) {
-        state.hintSquares = { from: best.move.from, to: best.move.to };
-        const san = state.game.moveToSAN(best.move);
-        $('coachCard').classList.remove('hidden');
-        $('coachMessage').textContent = `💡 Huấn luyện viên gợi ý: Nước ${san} (${ChessEngine.idxToSq(best.move.from)} → ${ChessEngine.idxToSq(best.move.to)}) là lựa chọn rất mạnh!`;
-        renderBoard();
-      }
+      const fenNow = state.game.toFEN();
+      $('coachCard').classList.remove('hidden');
+      $('coachMessage').textContent = 'Huấn luyện viên Stockfish đang phân tích nước đi tốt nhất...';
+      StockfishEngine.search(fenNow, state.game.turn, { skill: 20, depth: 12, movetime: 600 }).then((res) => {
+        if (state.mode !== 'play' || state.game.toFEN() !== fenNow) return;
+        let fromIdx = -1, toIdx = -1, san = '';
+        if (res && res.uci) {
+          fromIdx = ChessEngine.sqToIdx(res.uci.slice(0, 2));
+          toIdx = ChessEngine.sqToIdx(res.uci.slice(2, 4));
+          const m = state.game.generateLegalMoves(state.game.turn).find(x => x.from === fromIdx && x.to === toIdx);
+          if (m) san = state.game.moveToSAN(m);
+        } else {
+          const best = state.game.getBestMove(2, 0);
+          if (best && best.move) {
+            fromIdx = best.move.from;
+            toIdx = best.move.to;
+            san = state.game.moveToSAN(best.move);
+          }
+        }
+        if (fromIdx >= 0 && toIdx >= 0) {
+          state.hintSquares = { from: fromIdx, to: toIdx };
+          $('coachMessage').textContent = `Gợi ý từ Stockfish: ${san || (ChessEngine.idxToSq(fromIdx) + '→' + ChessEngine.idxToSq(toIdx))} (${ChessEngine.idxToSq(fromIdx)} → ${ChessEngine.idxToSq(toIdx)}) là nước mạnh nhất!`;
+          renderBoard();
+        }
+      });
     }
   }
 
@@ -1985,6 +2221,8 @@
 
   // ===== Mode Switching =====
   function switchMode(mode) {
+    StockfishEngine.stop();
+    state.aiThinking = false;
     if (state.mode === 'video' && mode !== 'video') {
       stopVideoSpeech();
       state.videoPlaying = false;
@@ -2264,7 +2502,12 @@
     syncOpeningBoardToStep(CHESS_DATA.openings[state.openingIdx].steps.length);
   });
 
-  // Play vs AI buttons
+  // Play vs Stockfish controls
+  $('aiEloSlider')?.addEventListener('input', (e) => syncEloUI(e.target.value));
+  $('aiEloInput')?.addEventListener('change', (e) => syncEloUI(e.target.value));
+  document.querySelectorAll('#eloPresets .elo-preset-btn').forEach(btn => {
+    btn.addEventListener('click', () => syncEloUI(btn.dataset.elo));
+  });
   $('btnNewGame').addEventListener('click', startNewAIGame);
   $('coachToggle').addEventListener('change', (e) => {
     state.coachEnabled = e.target.checked;
