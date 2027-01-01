@@ -114,42 +114,29 @@
       get enabled() { return enabled; },
       toggle() { enabled = !enabled; return enabled; },
 
-      // Synced walking wooden footsteps ("cọc... cọc... cọc...")
-      walkSteps(sqDist, durationMs, isKnight) {
+      // Single crisp wooden landing knock ("cộc!") right when piece settles
+      land(durationMs, { capture = false, check = false } = {}) {
         if (!enabled) return;
-        if (isKnight) {
-          // Light lift-off tap + firm landing wood knock
-          woodKnock({ delay: 0.03, volume: 0.25, pitch: 1.25, crisp: 0.8 });
-          woodKnock({ delay: (durationMs / 1000) * 0.82, volume: 0.65, pitch: 0.96, crisp: 1.1 });
-          return;
-        }
-        const numSteps = Math.min(5, Math.max(2, sqDist));
-        const totalSec = durationMs / 1000;
-        for (let i = 0; i < numSteps; i++) {
-          const frac = (i + 0.4) / numSteps;
-          const isFinal = i === numSteps - 1;
-          woodKnock({
-            delay: totalSec * frac * 0.9,
-            volume: isFinal ? 0.62 : 0.28 + (i % 2) * 0.06,
-            pitch: isFinal ? 0.95 : (1.12 + (i % 2 === 0 ? 0.06 : -0.05)),
-            crisp: isFinal ? 1.15 : 0.85
-          });
+        const delay = Math.max(0, (durationMs / 1000) * 0.85);
+        if (capture) {
+          woodKnock({ delay, volume: 0.72, pitch: 0.9, crisp: 1.25 });
+        } else if (check) {
+          woodKnock({ delay, volume: 0.7, pitch: 1.12, crisp: 1.2 });
+        } else {
+          woodKnock({ delay, volume: 0.62, pitch: 0.98, crisp: 1.08 });
         }
       },
 
       move() {
-        woodKnock({ volume: 0.58, pitch: 1.0, crisp: 1.0 });
+        woodKnock({ volume: 0.62, pitch: 0.98, crisp: 1.08 });
       },
 
       capture() {
-        // Double wooden clack: piece knocks piece ("cách-cọc!")
-        woodKnock({ delay: 0, volume: 0.48, pitch: 1.32, crisp: 1.25 });
-        woodKnock({ delay: 0.055, volume: 0.72, pitch: 0.88, crisp: 1.15 });
+        woodKnock({ volume: 0.72, pitch: 0.9, crisp: 1.25 });
       },
 
       check() {
-        woodKnock({ delay: 0, volume: 0.68, pitch: 1.08, crisp: 1.2 });
-        woodKnock({ delay: 0.07, volume: 0.45, pitch: 1.45, crisp: 1.1 });
+        woodKnock({ volume: 0.7, pitch: 1.12, crisp: 1.2 });
       },
 
       success() {
@@ -158,9 +145,8 @@
       },
 
       error() {
-        // Dull low wooden thud ("bụp")
-        woodKnock({ delay: 0, volume: 0.55, pitch: 0.62, crisp: 0.45 });
-        woodKnock({ delay: 0.09, volume: 0.42, pitch: 0.52, crisp: 0.35 });
+        // Single dull low wooden thud ("bụp")
+        woodKnock({ delay: 0, volume: 0.55, pitch: 0.58, crisp: 0.4 });
       }
     };
   })();
@@ -400,7 +386,7 @@
     triggerMoveAnimationIfNeeded();
   }
 
-  function animatePieceSlide(fromIdx, toIdx) {
+  function animatePieceSlide(fromIdx, toIdx, soundOpts = null) {
     const fromSq = boardEl.querySelector(`.square[data-idx="${fromIdx}"]`);
     const toSq = boardEl.querySelector(`.square[data-idx="${toIdx}"]`);
     if (!fromSq || !toSq) return;
@@ -423,8 +409,9 @@
     state.lastAnimDurationMs = duration;
     const animClass = isKnight ? 'hopping' : 'walking';
 
-    // Sync wooden footstep knocks ("cọc cọc cọc") with piece movement
-    Sound.walkSteps(sqDist, duration, isKnight);
+    if (soundOpts) {
+      Sound.land(duration, soundOpts);
+    }
 
     pieceEl.classList.add('sliding', animClass);
     pieceEl.style.transition = 'none';
@@ -471,15 +458,21 @@
       return;
     }
 
-    animatePieceSlide(state.lastMove.from, state.lastMove.to);
-
     const lastHist = state.game.history[state.game.history.length - 1];
-    if (lastHist && lastHist.move.from === state.lastMove.from && lastHist.move.to === state.lastMove.to) {
-      // Castling: glide the Rook smoothly at the same time
-      if (lastHist.move.castling === 'K') animatePieceSlide(63, 61);
-      else if (lastHist.move.castling === 'Q') animatePieceSlide(56, 59);
-      else if (lastHist.move.castling === 'k') animatePieceSlide(7, 5);
-      else if (lastHist.move.castling === 'q') animatePieceSlide(0, 3);
+    const isSameMove = lastHist && lastHist.move.from === state.lastMove.from && lastHist.move.to === state.lastMove.to;
+    const soundOpts = {
+      capture: !!(isSameMove && lastHist.capturedPiece),
+      check: state.game.inCheck(state.game.turn)
+    };
+
+    animatePieceSlide(state.lastMove.from, state.lastMove.to, soundOpts);
+
+    if (isSameMove) {
+      // Castling: glide the Rook silently at the same time (no double knock)
+      if (lastHist.move.castling === 'K') animatePieceSlide(63, 61, null);
+      else if (lastHist.move.castling === 'Q') animatePieceSlide(56, 59, null);
+      else if (lastHist.move.castling === 'k') animatePieceSlide(7, 5, null);
+      else if (lastHist.move.castling === 'q') animatePieceSlide(0, 3, null);
 
       if (lastHist.capturedPiece) {
         spawnCaptureBurst(state.lastMove.to);
@@ -881,11 +874,11 @@
   }
 
   function playMoveSound(moveState) {
-    // When click-to-move animates, Sound.walkSteps() already plays crisp wooden knocks;
-    // only play extra capture/check cues, or instant move knock on drag-and-drop.
+    // Only fire immediate knock on drag-and-drop; animated moves play 1 single knock on landing.
+    if (!state.skipNextAnim) return;
     if (state.game.inCheck(state.game.turn)) Sound.check();
     else if (moveState && moveState.capturedPiece) Sound.capture();
-    else if (state.skipNextAnim) Sound.move();
+    else Sound.move();
   }
 
   function getOpponentReplyDelay() {
