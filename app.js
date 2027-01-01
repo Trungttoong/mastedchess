@@ -1804,10 +1804,11 @@
           }
           if (!currentJob) return;
 
-          // Parse live centipawn / mate score (relative to side to move)
+          // Parse live centipawn / mate score & principal variation (PV)
           if (line.startsWith('info ') && line.includes(' score ')) {
             const cpMatch = line.match(/score cp (-?\d+)/);
             const mateMatch = line.match(/score mate (-?\d+)/);
+            const pvMatch = line.match(/ pv (.+)$/);
             const sign = currentJob.turn === 'w' ? 1 : -1;
             if (cpMatch) {
               currentJob.evalCp = parseInt(cpMatch[1], 10) * sign;
@@ -1815,6 +1816,9 @@
             } else if (mateMatch) {
               currentJob.evalMate = parseInt(mateMatch[1], 10) * sign;
               currentJob.evalCp = currentJob.evalMate > 0 ? 10000 : -10000;
+            }
+            if (pvMatch) {
+              currentJob.pv = pvMatch[1].trim().split(/\s+/).slice(0, 4);
             }
           }
 
@@ -1827,7 +1831,8 @@
             job.resolve({
               uci: uci && uci !== '(none)' ? uci : null,
               evalCp: job.evalCp,
-              evalMate: job.evalMate
+              evalMate: job.evalMate,
+              pv: job.pv || []
             });
           }
         };
@@ -1942,9 +1947,10 @@
 
     $('evalBarWrap').classList.remove('hidden');
     $('coachCard').classList.toggle('hidden', !state.coachEnabled);
+    $('opponentMindBox')?.classList.add('hidden');
     $('coachMessage').textContent = state.playerSide === 'w'
-      ? `Đang đấu với Stockfish ${state.aiElo} Elo (${getEloTierName(state.aiElo)}). Hãy kiểm soát trung tâm (e4 hoặc d4) và phát triển quân sớm!`
-      : `Bạn cầm quân Đen đấu với Stockfish ${state.aiElo} Elo. Đợi Stockfish đi nước đầu tiên nhé!`;
+      ? `Đang đấu với Stockfish ${state.aiElo} Elo (${getEloTierName(state.aiElo)}). Sau mỗi nước Stockfish đi, mình sẽ giải mã ý đồ và suy nghĩ của đối thủ ngay tại đây!`
+      : `Bạn cầm quân Đen đấu với Stockfish ${state.aiElo} Elo. Đợi Stockfish đi nước đầu tiên để phân tích ý đồ nhé!`;
 
     updateEvalUI(0, null);
     renderMoveHistory();
@@ -2039,7 +2045,7 @@
       }
 
       if (res && res.uci) {
-        scheduleApply(() => applyAIMoveResult(res.uci, res.evalCp, res.evalMate));
+        scheduleApply(() => applyAIMoveResult(res.uci, res.evalCp, res.evalMate, res.pv || []));
         return;
       }
 
@@ -2057,7 +2063,149 @@
     });
   }
 
-  function applyAIMoveResult(uci, evalCp, evalMate) {
+  const PIECE_NAMES_VI = { p: 'Tốt', n: 'Mã', b: 'Tượng', r: 'Xe', q: 'Hậu', k: 'Vua' };
+
+  function analyzeOpponentMind(ms, pv = [], evalMate = null) {
+    const mindBox = $('opponentMindBox');
+    if (!mindBox || !state.coachEnabled) return;
+
+    const aiColor = state.playerSide === 'w' ? 'b' : 'w';
+    const playerColor = state.playerSide;
+    const m = ms.move;
+    const pType = m.piece.toLowerCase();
+    const pName = PIECE_NAMES_VI[pType] || 'quân';
+    const fromSq = ChessEngine.idxToSq(m.from);
+    const toSq = ChessEngine.idxToSq(m.to);
+    const toRow = Math.floor(m.to / 8);
+    const toCol = m.to % 8;
+    const isCenter = (toRow === 3 || toRow === 4) && (toCol === 3 || toCol === 4);
+    const isExtCenter = toRow >= 2 && toRow <= 5 && toCol >= 2 && toCol <= 5;
+
+    // 1. Scan what player pieces the moved AI piece NOW directly attacks
+    const cloneForScan = state.game.clone();
+    cloneForScan.turn = aiColor;
+    const aiFollowUps = cloneForScan.generatePseudoMoves(aiColor).filter(x => x.from === m.to && x.captured);
+    const attackedTargets = [];
+    const seenSq = new Set();
+    for (const att of aiFollowUps) {
+      if (seenSq.has(att.to)) continue;
+      seenSq.add(att.to);
+      const tChar = state.game.board[att.to];
+      if (!tChar || ChessEngine.pieceColor(tChar) !== playerColor) continue;
+      const tType = tChar.toLowerCase();
+      const defended = state.game.isSquareAttacked(att.to, playerColor);
+      const val = ChessEngine.PIECE_VALUES[tType] || 100;
+      const myVal = ChessEngine.PIECE_VALUES[pType] || 100;
+      attackedTargets.push({
+        sq: ChessEngine.idxToSq(att.to),
+        name: `${PIECE_NAMES_VI[tType]} ${ChessEngine.idxToSq(att.to)}`,
+        defended,
+        higherValue: val > myVal,
+        val
+      });
+    }
+    attackedTargets.sort((a, b) => (a.defended === b.defended ? b.val - a.val : a.defended ? 1 : -1));
+
+    // Also check if ANY player piece is now hanging (attacked by AI & undefended)
+    const hangingPieces = [];
+    for (let sq = 0; sq < 64; sq++) {
+      const ch = state.game.board[sq];
+      if (!ch || ChessEngine.pieceColor(ch) !== playerColor || ch.toLowerCase() === 'k') continue;
+      if (state.game.isSquareAttacked(sq, aiColor) && !state.game.isSquareAttacked(sq, playerColor)) {
+        hangingPieces.push({
+          name: `${PIECE_NAMES_VI[ch.toLowerCase()]} ${ChessEngine.idxToSq(sq)}`,
+          val: ChessEngine.PIECE_VALUES[ch.toLowerCase()] || 100
+        });
+      }
+    }
+    hangingPieces.sort((a, b) => b.val - a.val);
+
+    // Build Part 1: Intent (Ý đồ nước đi)
+    const intents = [];
+    if (m.castling) {
+      intents.push(`Nhập thành (${ms.san}) để đưa Vua vào vị trí an toàn và kết nối Xe ra tham chiến.`);
+    } else if (state.game.inCheck(playerColor)) {
+      intents.push(`Chiếu Vua bạn bằng ${ms.san} nhằm cướp nhịp (tempo), buộc bạn phải xử lý chiếu ngay.`);
+    } else if (ms.capturedPiece) {
+      const capName = PIECE_NAMES_VI[ms.capturedPiece.toLowerCase()] || 'quân';
+      intents.push(`Ăn ${capName} ở ${toSq} (${ms.san}) để giành ưu thế vật chất hoặc phá bỏ quân bảo vệ của bạn.`);
+    }
+
+    if (attackedTargets.length >= 2) {
+      const names = attackedTargets.slice(0, 2).map(t => t.name).join(' và ');
+      intents.push(`Tạo đòn tấn công đôi bằng ${pName} ${toSq}, cùng lúc nhắm vào ${names}!`);
+    } else if (attackedTargets.length === 1) {
+      const t = attackedTargets[0];
+      intents.push(`Đưa ${pName} tới ${toSq} để trực tiếp uy hiếp ${t.name}${!t.defended ? ' (đang chưa có quân bảo vệ!)' : t.higherValue ? ' (quân giá trị cao hơn!)' : ''}.`);
+    }
+
+    if (intents.length === 0) {
+      const fromRow = Math.floor(m.from / 8);
+      const backRank = aiColor === 'b' ? 0 : 7;
+      if ((pType === 'n' || pType === 'b') && fromRow === backRank) {
+        intents.push(`Phát triển ${pName} từ ${fromSq} ra ${toSq} để kiểm soát ${isExtCenter ? 'khu vực trung tâm' : 'đường chéo/cánh'} và chuẩn bị nhập thành.`);
+      } else if (pType === 'p' && isCenter) {
+        intents.push(`Đẩy Tốt ${toSq} tranh giành trực tiếp 4 ô trung tâm và mở đường cho Tượng/Hậu.`);
+      } else if (pType === 'p') {
+        const wing = toCol <= 2 ? 'cánh Hậu' : toCol >= 5 ? 'cánh Vua' : 'trung tâm';
+        intents.push(`Đẩy Tốt ${toSq} mở rộng không gian bên ${wing} hoặc chuẩn bị cấu trúc Tốt dài hạn.`);
+      } else if (pType === 'r') {
+        const targetRank = aiColor === 'b' ? 6 : 1;
+        if (toRow === targetRank) intents.push(`Xâm nhập hàng Tốt gốc (${toSq}) bằng Xe để uy hiếp hàng Tốt và cắt Vua bạn.`);
+        else intents.push(`Điều Xe ra cột ${toSq[0]} nhằm tranh giành cột mở và hỗ trợ đẩy Tốt.`);
+      } else if (pType === 'q') {
+        intents.push(`Kích hoạt Hậu tại ${toSq} để gia tăng áp lực lên các ô yếu và tìm đòn phối hợp.`);
+      } else {
+        intents.push(`Cải thiện vị trí ${pName} từ ${fromSq} sang ${toSq} để chuẩn bị kế hoạch tiếp theo.`);
+      }
+    }
+
+    // Build Part 2: Opponent Thinking / PV (Đối thủ đang tính gì)
+    let thinking = '';
+    if (typeof evalMate === 'number' && ((aiColor === 'w' && evalMate > 0) || (aiColor === 'b' && evalMate < 0))) {
+      thinking = `Stockfish nhìn thấy đòn chiếu hết bắt buộc trong ${Math.abs(evalMate)} nước! Họ đang dồn toàn lực vào thành Vua của bạn.`;
+    } else if (pv && pv.length >= 2) {
+      // Convert PV[1] (expected player reply) and PV[2] (AI's planned follow-up) to SAN
+      const sim = state.game.clone();
+      const playerExpected = sim.makeMoveUCI(pv[1]);
+      const aiNext = playerExpected && pv[2] ? sim.makeMoveUCI(pv[2]) : null;
+      if (playerExpected && aiNext) {
+        thinking = `Stockfish dự đoán bạn sẽ đáp trả ${playerExpected.san}, sau đó họ tính đi tiếp ${aiNext.san} để duy trì áp lực.`;
+      } else if (playerExpected) {
+        thinking = `Stockfish đang chờ xem bạn có đi nước phòng thủ/đáp trả ${playerExpected.san} hay không.`;
+      }
+    }
+    if (!thinking) {
+      if (hangingPieces.length > 0) {
+        thinking = `Nếu bạn bỏ qua, nước sau đối thủ sẵn sàng ăn miễn phí ${hangingPieces[0].name} của bạn!`;
+      } else {
+        thinking = `Đối thủ đang củng cố thế trận chắc chắn, chờ bạn lộ sơ hở chiến thuật hoặc điểm yếu cấu trúc Tốt.`;
+      }
+    }
+
+    // Build Part 3: Prophylactic Advice (Tư duy đối phó cho bạn)
+    let advice = '';
+    if (state.game.inCheck(playerColor)) {
+      advice = 'Vua bạn đang bị chiếu! Kiểm tra đủ 3 cách đỡ: Ăn quân chiếu → Chắn chiếu → Chạy Vua (ưu tiên cách giữ được nhịp phát triển).';
+    } else if (hangingPieces.length > 0) {
+      advice = `Cảnh báo quân treo: ${hangingPieces[0].name} đang bị uy hiếp mà chưa có quân giữ. Hãy chạy, bảo vệ hoặc tìm nước phản công mạnh hơn!`;
+    } else if (attackedTargets.some(t => t.higherValue)) {
+      const hv = attackedTargets.find(t => t.higherValue);
+      advice = `${hv.name} đang bị quân nhẹ hơn tấn công — đừng để mất chất hoặc mất quân lớn!`;
+    } else if (state.game.history.length <= 10) {
+      advice = 'Hỏi lại theo quy trình 1500+: Nước vừa rồi có tạo đe doạ thật không? Nếu không, hãy phát triển tiếp quân nhẹ, chiếm trung tâm và sớm nhập thành.';
+    } else {
+      advice = 'Không có đe doạ trực tiếp — hãy hỏi: "Quân xấu nhất của mình đang ở đâu?" hoặc kiểm tra các nước Chiếu – Ăn quân – Đe doạ (CCT) trước khi đi.';
+    }
+
+    $('coachMessage').textContent = `Stockfish (${state.aiElo} Elo) vừa đi ${ms.san}:`;
+    $('mindIntent').textContent = intents.join(' ');
+    $('mindThinking').textContent = thinking;
+    $('mindAdvice').textContent = advice;
+    mindBox.classList.remove('hidden');
+  }
+
+  function applyAIMoveResult(uci, evalCp, evalMate, pv = []) {
     const ms = state.game.makeMoveUCI(uci);
     if (!ms) {
       renderBoard();
@@ -2072,8 +2220,8 @@
     const status = state.game.getStatus();
     if (status.over) {
       announceGameOver(status);
-    } else if (state.coachEnabled && state.game.inCheck(state.playerSide)) {
-      $('coachMessage').textContent = `Stockfish vừa chiếu Vua của bạn bằng ${ms.san}! Hãy chạy Vua, chắn chiếu hoặc ăn quân đang chiếu.`;
+    } else if (state.coachEnabled) {
+      analyzeOpponentMind(ms, pv, evalMate);
     }
   }
 

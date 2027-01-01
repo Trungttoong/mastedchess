@@ -1389,8 +1389,57 @@ body {
 }
 
 #coachMessage {
-  font-size: 0.86rem;
+  font-size: 0.85rem;
   color: var(--ink-secondary);
+}
+
+.mind-reader {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mind-row {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  font-size: 0.82rem;
+  line-height: 1.48;
+  color: var(--ink);
+}
+
+.mind-row p {
+  margin-top: 3px;
+}
+
+.mind-tag {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.mind-tag.intent {
+  background: var(--info-soft);
+  color: var(--info);
+  border: 1px solid var(--info-border);
+}
+
+.mind-tag.threat {
+  background: var(--gold-soft);
+  color: var(--gold);
+  border: 1px solid var(--gold-border);
+}
+
+.mind-tag.advice {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
 }
 
 .move-history {
